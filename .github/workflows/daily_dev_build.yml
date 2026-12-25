@@ -1,0 +1,38 @@
+# Daily scheduled caller for "4. Build Trio" in this fork.
+#
+# Upstream nightscout/Trio removed the schedule from build_trio.yml on Dec 18, 2026
+# ("No schedule: GitHub disables scheduled build workflows in forks"), and left
+# workflow_call with run_type "weekly" for a scheduled caller. This file is that caller.
+# It lives in its own file so upstream syncs of build_trio.yml do not conflict.
+#
+# run_type "weekly" = sync this branch from nightscout/Trio's branch of the same name,
+# then build and upload to TestFlight only if there are new commits (or the monthly
+# refresh build is due). Honors repo variables SCHEDULED_SYNC / SCHEDULED_BUILD
+# (both on unless set to 'false').
+name: Daily dev sync and build
+run-name: Daily dev sync and build (${{ github.ref_name }})
+
+on:
+  schedule:
+    - cron: "17 7 * * *" # Daily at 07:17 UTC = 2:17 AM ET (EST) / 3:17 AM ET (EDT)
+  workflow_dispatch:
+    inputs:
+      run_type:
+        description: "weekly (build only if there are updates or the monthly build is due) or manual (always build)"
+        type: choice
+        options:
+          - weekly
+          - manual
+        default: weekly
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build:
+    name: Call Build Trio
+    uses: ./.github/workflows/build_trio.yml
+    with:
+      run_type: ${{ github.event_name == 'workflow_dispatch' && inputs.run_type || 'weekly' }}
+    secrets: inherit
