@@ -1,0 +1,69 @@
+# Sets the TestFlight "What to Test" note for each Trio build to a short
+# plain-English list of what changed since the previous build.
+#
+# Trio's own upload (fastlane/Fastfile, upstream file) writes only
+# "dev <version> <sha>". This fork-owned workflow runs after each successful
+# "4. Build Trio" or "Daily dev sync and build" run, reads the commit that was
+# actually compiled from that run's build artifact, compares it with the
+# previous build's commit, and updates the note through the App Store Connect
+# API using the existing FASTLANE_* secrets. No upstream files are changed.
+#
+# Run by hand to (re)write the note for a build: choose the build number, and
+# leave dry_run on to only preview the text.
+name: TestFlight notes
+run-name: TestFlight notes (${{ github.event_name == 'workflow_run' && github.event.workflow_run.display_title || inputs.build_number || 'latest build' }})
+
+on:
+  workflow_run:
+    workflows:
+      - "4. Build Trio"
+      - "Daily dev sync and build"
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "TestFlight build number to update (blank = latest build)"
+        type: string
+        default: ""
+      prev_sha:
+        description: "Optional: compare against this commit instead of the previous build"
+        type: string
+        default: ""
+      dry_run:
+        description: "Preview only, do not change App Store Connect"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  notes:
+    name: Update What to Test
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out the notes script
+        uses: actions/checkout@v5
+        with:
+          ref: dev
+          sparse-checkout: .github/scripts
+
+      - name: Install crypto library for the App Store Connect token
+        run: python3 -m pip install --quiet cryptography
+
+      - name: Write the What to Test note
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || '' }}
+          BUILD_NUMBER: ${{ github.event_name == 'workflow_dispatch' && inputs.build_number || '' }}
+          PREV_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.prev_sha || '' }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || 'false' }}
+          TEAMID: ${{ secrets.TEAMID }}
+          FASTLANE_KEY_ID: ${{ secrets.FASTLANE_KEY_ID }}
+          FASTLANE_ISSUER_ID: ${{ secrets.FASTLANE_ISSUER_ID }}
+          FASTLANE_KEY: ${{ secrets.FASTLANE_KEY }}
+        run: python3 .github/scripts/testflight_notes.py
